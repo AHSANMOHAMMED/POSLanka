@@ -86,7 +86,18 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('extend'), days: z.number().int().min(1).max(366), reason }),
   // alias kept for clarity in API clients
   z.object({ action: z.literal('extend_trial'), days: z.number().int().min(1).max(366), reason }),
-  z.object({ action: z.literal('change_plan'), tierId: z.string().uuid(), billingCycle: z.enum(['monthly', 'yearly']).optional(), reason }),
+  z.object({
+    action: z.literal('set_expiry'),
+    expiresAt: z.string().trim().max(40).nullable(),
+    reason,
+  }),
+  z.object({
+    action: z.literal('change_plan'),
+    tierId: z.string().uuid(),
+    billingCycle: z.enum(['monthly', 'yearly', 'lifetime']).optional(),
+    planExpiresAt: z.string().trim().max(40).optional(),
+    reason,
+  }),
   z.object({ action: z.literal('reset_password'), mode: z.enum(['email', 'temporary']) }),
   z.object({ action: z.literal('resend_welcome') }),
   z.object({ action: z.literal('archive'), reason, confirm: z.string().trim() }),
@@ -108,6 +119,7 @@ function actionPermissions(input: Action): AdminPermission[] {
   switch (input.action) {
     case 'extend':
     case 'extend_trial':
+    case 'set_expiry':
     case 'change_plan':
       return ['billing']
     case 'reactivate':
@@ -119,6 +131,13 @@ function actionPermissions(input: Action): AdminPermission[] {
 
 function addDays(d: Date, days: number) {
   return new Date(d.getTime() + days * 86_400_000)
+}
+
+function parseExpiryDate(raw: string): Date {
+  const s = raw.trim()
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T23:59:59.999Z`) : new Date(s)
+  if (Number.isNaN(parsed.getTime())) throw new ActionError('Invalid expiry date.')
+  return parsed
 }
 
 /** Readable one-time password: 4 groups, no look-alike characters. */
@@ -475,14 +494,61 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         })
       }
 
+      /* ---------------------------------------------------------------- set exact expiry date */
+      case 'set_expiry': {
+        if (!sub) throw new ActionError('This vendor has no subscription.')
+        if (tenant.status === 'suspended' || tenant.status === 'cancelled') {
+          throw new ActionError('Reactivate the vendor before changing its expiry date.')
+        }
+        const raw = input.expiresAt?.trim() ?? ''
+        const nextDate = raw ? parseExpiryDate(raw) : NEVER_EXPIRES
+        const set: Partial<typeof subscriptions.$inferInsert> = { updatedAt: now }
+        const before = sub.trialEndsAt ?? sub.currentPeriodEnd
+        if (raw && sub.trialEndsAt && (sub.status === 'trial' || tenant.lockedReason === 'trial_expired')) {
+          set.trialEndsAt = nextDate
+          set.status = 'trial'
+          if (!sub.currentPeriodEnd || sub.currentPeriodEnd < nextDate) set.currentPeriodEnd = nextDate
+        } else {
+          set.trialEndsAt = null
+          set.currentPeriodEnd = nextDate
+          if (nextDate.getTime() > now.getTime() && (sub.status === 'past_due' || sub.status === 'locked' || sub.status === 'trial')) {
+            set.status = 'active'
+          }
+        }
+        await db.transaction(async (tx) => {
+          await tx.update(subscriptions).set(set).where(eq(subscriptions.id, sub.id))
+          if (nextDate.getTime() > now.getTime()) {
+            await tx.update(tenants)
+              .set({ status: 'active', lockedAt: null, lockedReason: null, deletionScheduledAt: null, updatedAt: now })
+              .where(and(eq(tenants.id, tenantId), eq(tenants.status, 'locked')))
+          }
+          await syncTenantPlanExpiry(tenantId, tx)
+        })
+        await logAdminAction({
+          accountId: session.superAdminId,
+          action: 'extend',
+          resource: 'subscription',
+          resourceId: sub.id,
+          details: { op: 'set_expiry', tenantId, tenantName: tenant.name, reason: input.reason, before, after: nextDate },
+        })
+        return NextResponse.json({
+          success: true,
+          endsAt: nextDate.toISOString(),
+          message: raw ? `Plan expiry updated to ${nextDate.toISOString().slice(0, 10)}.` : 'Plan expiry set to never expire.',
+        })
+      }
+
       /* ---------------------------------------------------------------- change plan */
       case 'change_plan': {
         if (!sub) throw new ActionError('This vendor has no subscription.')
         const tier = await db.query.pricingTiers.findFirst({ where: eq(pricingTiers.id, input.tierId) })
         if (!tier) throw new ActionError('Plan not found.', 404)
         if (!tier.isActive) throw new ActionError('That plan is no longer offered.')
-        const cycle = input.billingCycle ?? ((sub.billingCycle as 'monthly' | 'yearly' | null) || 'monthly')
-        if (tier.id === sub.tierId && cycle === (sub.billingCycle || 'monthly')) throw new ActionError('The vendor is already on this plan.')
+        const cycle = input.billingCycle ?? ((sub.billingCycle as 'monthly' | 'yearly' | 'lifetime' | null) || 'monthly')
+        const rawExpiry = input.planExpiresAt?.trim()
+        if (tier.id === sub.tierId && cycle === (sub.billingCycle || 'monthly') && !rawExpiry) {
+          throw new ActionError('The vendor is already on this plan.')
+        }
 
         const free = isFreeTier(tier)
         const set: Partial<typeof subscriptions.$inferInsert> = {
@@ -498,6 +564,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           set.status = 'trial'
           set.trialEndsAt = null
           set.currentPeriodEnd = NEVER_EXPIRES
+        } else if (rawExpiry) {
+          const customEnd = parseExpiryDate(rawExpiry)
+          set.status = 'active'
+          set.trialEndsAt = null
+          set.currentPeriodStart = sub.currentPeriodStart ?? now
+          set.currentPeriodEnd = customEnd
+        } else if (cycle === 'lifetime') {
+          set.status = 'active'
+          set.trialEndsAt = null
+          set.currentPeriodStart = sub.currentPeriodStart ?? now
+          set.currentPeriodEnd = NEVER_EXPIRES
         } else if (sub.status === 'trial' || neverExpires(sub)) {
           // Free/trial → paid: the admin grants one complimentary period; billing renews after it
           const { periodStart, periodEnd } = getNextPeriodDates(now, cycle)
@@ -506,7 +583,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           set.currentPeriodStart = periodStart
           set.currentPeriodEnd = periodEnd
         }
-        // paid → paid: the current period is kept as it is
+        // paid → paid without explicit planExpiresAt: the current period is kept as it is
 
         let seatWarning: string | undefined
         if (tier.maxUsers != null) {

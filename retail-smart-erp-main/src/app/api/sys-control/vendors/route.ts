@@ -152,6 +152,8 @@ const createVendorSchema = z
     /** Pricing tier to start on (pricing_tiers.id). Falls back to `plan` (legacy) or the free tier. */
     tierId: z.string().uuid().optional(),
     billingCycle: z.enum(['monthly', 'yearly', 'lifetime']).default('monthly'),
+    /** Optional custom plan / period expiry date (YYYY-MM-DD or ISO datetime). */
+    planExpiresAt: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().trim().max(40).optional()),
     /** Legacy: plan enum name; prefer tierId. */
     plan: z.enum(planEnum.enumValues).optional(),
     country: z.string().trim().length(2).toUpperCase().default('LK'),
@@ -234,6 +236,19 @@ export async function POST(request: NextRequest) {
     }
     const free = isFreeTier(tier)
 
+    let customPeriodEnd: Date | null = null
+    if (!free && parsed.data.planExpiresAt) {
+      const raw = parsed.data.planExpiresAt.trim()
+      const dt = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T23:59:59.999Z`) : new Date(raw)
+      if (Number.isNaN(dt.getTime())) {
+        return NextResponse.json({ error: 'Invalid plan expiry date.' }, { status: 400 })
+      }
+      if (dt.getTime() <= Date.now()) {
+        return NextResponse.json({ error: 'Plan expiry date must be in the future.' }, { status: 400 })
+      }
+      customPeriodEnd = dt
+    }
+
     // The business type's preset (electronics: installments, deliveries, warranty …; office: HR,
     // no counter extras), then any switches the admin set explicitly
     const typeFlags = defaultFeatureFlagsForBusinessType(scope, await loadTypePresetOverrides())
@@ -298,8 +313,8 @@ export async function POST(request: NextRequest) {
       }
 
       // Free plan never expires (same as self-registration); a paid plan starts a
-      // complimentary first period the super admin can extend.
-      const { periodEnd } = getNextPeriodDates(now, billingCycle)
+      // complimentary first period the super admin can extend or set explicitly.
+      const periodEnd = customPeriodEnd ?? getNextPeriodDates(now, billingCycle).periodEnd
 
       const [tenant] = await tx
         .insert(tenants)

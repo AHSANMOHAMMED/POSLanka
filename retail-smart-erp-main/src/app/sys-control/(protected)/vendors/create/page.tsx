@@ -118,6 +118,12 @@ function CreateVendorForm() {
   // Plan & owner
   const [tierId, setTierId] = useState('')
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly' | 'lifetime'>('monthly')
+  const [planExpiresAt, setPlanExpiresAt] = useState(() => {
+    const d = new Date()
+    d.setMonth(d.getMonth() + 1)
+    return d.toISOString().slice(0, 10)
+  })
+  const [planExpiresTouched, setPlanExpiresTouched] = useState(false)
   const [ownerName, setOwnerName] = useState('')
   const [ownerEmail, setOwnerEmail] = useState('')
   const [access, setAccess] = useState<'password' | 'invite'>('password')
@@ -181,6 +187,12 @@ function CreateVendorForm() {
     }
     if (s === 1) {
       if (!tierId) e.tier = 'Choose a plan.'
+      if (paid && planExpiresAt) {
+        const parsed = new Date(`${planExpiresAt}T23:59:59.999Z`)
+        if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+          e.planExpiresAt = 'Choose a future expiry date.'
+        }
+      }
       if (ownerName.trim() && ownerName.trim().length < 2) e.ownerName = 'At least 2 characters, or leave blank.'
       if (ownerEmail.trim() && !EMAIL_RE.test(ownerEmail.trim())) e.ownerEmail = 'Enter a valid email address.'
       if (access === 'password' && ownerPassword && ownerPassword.length < 4) e.ownerPassword = 'At least 4 characters, or leave blank to generate one.'
@@ -222,6 +234,7 @@ function CreateVendorForm() {
           vatRegistered,
           tierId,
           billingCycle,
+          planExpiresAt: paid && planExpiresAt ? planExpiresAt : undefined,
           ownerName: ownerName.trim() || undefined,
           ownerEmail: ownerEmail.trim() || undefined,
           ownerPassword: access === 'password' ? ownerPassword || undefined : undefined,
@@ -457,11 +470,23 @@ function CreateVendorForm() {
                 </div>
                 {errors.tier && <p className="text-[12.5px] text-adm-danger">{errors.tier}</p>}
                 {paid && (
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <SegmentedControl
                       ariaLabel="Billing cycle"
                       value={billingCycle}
-                      onChange={setBillingCycle}
+                      onChange={(nextCycle) => {
+                        setBillingCycle(nextCycle)
+                        if (!planExpiresTouched) {
+                          if (nextCycle === 'lifetime') {
+                            setPlanExpiresAt('')
+                          } else {
+                            const d = new Date()
+                            if (nextCycle === 'yearly') d.setFullYear(d.getFullYear() + 1)
+                            else d.setMonth(d.getMonth() + 1)
+                            setPlanExpiresAt(d.toISOString().slice(0, 10))
+                          }
+                        }
+                      }}
                       options={[
                         { value: 'monthly', label: 'Monthly' },
                         { value: 'yearly', label: 'Yearly' },
@@ -469,9 +494,80 @@ function CreateVendorForm() {
                       ]}
                       size="sm"
                     />
+                    <Field
+                      label="Plan expiry date"
+                      htmlFor="v-plan-expiry"
+                      error={errors.planExpiresAt}
+                      hint={
+                        planExpiresAt
+                          ? `Period ends ${planExpiresAt} (sign-in includes a 3-day grace window).`
+                          : billingCycle === 'lifetime'
+                            ? 'Leave blank for never-expiring lifetime access, or pick a specific end date.'
+                            : `Leave blank to auto-set 1 ${billingCycle === 'yearly' ? 'year' : 'month'} from today.`
+                      }
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          id="v-plan-expiry"
+                          type="date"
+                          min={new Date().toISOString().slice(0, 10)}
+                          value={planExpiresAt}
+                          onChange={(e) => {
+                            setPlanExpiresAt(e.target.value)
+                            setPlanExpiresTouched(true)
+                          }}
+                          className="w-full sm:w-48"
+                        />
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const d = new Date()
+                            d.setDate(d.getDate() + 14)
+                            setPlanExpiresAt(d.toISOString().slice(0, 10))
+                            setPlanExpiresTouched(true)
+                          }}
+                        >
+                          +14 days
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const d = new Date()
+                            d.setMonth(d.getMonth() + 1)
+                            setPlanExpiresAt(d.toISOString().slice(0, 10))
+                            setPlanExpiresTouched(true)
+                          }}
+                        >
+                          +1 month
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const d = new Date()
+                            d.setFullYear(d.getFullYear() + 1)
+                            setPlanExpiresAt(d.toISOString().slice(0, 10))
+                            setPlanExpiresTouched(true)
+                          }}
+                        >
+                          +1 year
+                        </Button>
+                        {planExpiresAt && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setPlanExpiresAt('')
+                              setPlanExpiresTouched(true)
+                            }}
+                          >
+                            Clear
+                          </Button>
+                        )}
+                      </div>
+                    </Field>
                     <p className="text-[13px] text-adm-muted">
                       {billingCycle === 'lifetime'
-                        ? 'Lifetime plans never expire after activation. The complimentary start period still applies when creating from this console.'
+                        ? 'Lifetime plans never expire after activation unless you set an explicit expiry date above.'
                         : `The first ${billingCycle === 'yearly' ? 'year' : 'month'} starts today at no charge. After that the owner renews from their account (PayHere or bank transfer).`}
                     </p>
                   </div>
@@ -534,6 +630,7 @@ function CreateVendorForm() {
             <KeyValueList
               items={[
                 { label: 'Plan', value: tier ? `${tier.displayName}${paid ? ` · ${billingCycle}` : ''}` : '—' },
+                { label: 'Plan expiry', value: tier ? (paid ? (planExpiresAt || (billingCycle === 'lifetime' ? 'Never expires' : `Auto (1 ${billingCycle === 'yearly' ? 'year' : 'month'})`)) : 'Never expires') : '—' },
                 { label: 'Price', value: tier ? (paid ? fmtLKR(Number(
                   billingCycle === 'lifetime' ? tier.priceLifetime : billingCycle === 'yearly' ? tier.priceYearly : tier.priceMonthly
                 )) : 'Free') : '—' },

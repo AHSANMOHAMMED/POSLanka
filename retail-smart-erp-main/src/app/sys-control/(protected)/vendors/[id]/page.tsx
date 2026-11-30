@@ -183,6 +183,7 @@ const OP_LABEL: Record<string, string> = {
   reactivate: 'Reactivated the vendor',
   extend: 'Extended the subscription',
   extend_trial: 'Extended the trial',
+  set_expiry: 'Updated plan expiry date',
   change_plan: 'Changed the plan',
   reset_password: 'Reset the owner password',
   resend_welcome: 'Emailed the owner',
@@ -785,8 +786,8 @@ export default function VendorDetailPage() {
                 )}
                 {canBill && (
                   <>
-                    <Button icon={CalendarPlus} onClick={() => setDialog('extend')} disabled={!sub || sub.neverExpires || v.status === 'suspended' || v.status === 'cancelled'} className="justify-start">
-                      {trialEnds ? 'Extend trial' : 'Extend subscription'}
+                    <Button icon={CalendarPlus} onClick={() => setDialog('extend')} disabled={!sub || v.status === 'suspended' || v.status === 'cancelled'} className="justify-start">
+                      {trialEnds ? 'Extend / set trial date' : 'Extend / set expiry date'}
                     </Button>
                     <Button icon={Layers} onClick={() => setDialog('plan')} disabled={!sub} className="justify-start">Change plan</Button>
                   </>
@@ -1026,7 +1027,7 @@ function BillingTab({ data }: { data: Detail }) {
             items={[
               { label: 'Plan', value: sub.tier?.displayName ?? '—' },
               { label: 'Status', value: <Badge tone={statusTone(sub.status)}>{labelFor(SUBSCRIPTION_STATUS_LABEL, sub.status)}</Badge> },
-              { label: 'Cycle', value: sub.neverExpires ? 'Free' : sub.billingCycle === 'yearly' ? 'Yearly' : 'Monthly' },
+              { label: 'Cycle', value: sub.neverExpires ? (sub.billingCycle === 'lifetime' ? 'Lifetime' : 'Free') : sub.billingCycle === 'lifetime' ? 'Lifetime' : sub.billingCycle === 'yearly' ? 'Yearly' : 'Monthly' },
               { label: 'Locked-in price', value: sub.neverExpires ? '—' : `${fmtLKR(Number(sub.subscribedPriceMonthly ?? 0))} / month` },
               { label: 'Current plan price', value: sub.tier ? `${fmtLKR(Number(sub.tier.priceMonthly ?? 0))} / month` : '—' },
               { label: 'Period', value: sub.neverExpires ? 'Does not expire' : `${fmtDate(sub.currentPeriodStart)} – ${fmtDate(sub.currentPeriodEnd)}` },
@@ -1437,8 +1438,20 @@ function ActionDialogs({ dialog, data, onClose, onDone }: {
         : ''
   )
   const [days, setDays] = useState('14')
+  const [extendMode, setExtendMode] = useState<'days' | 'date'>(sub?.neverExpires ? 'date' : 'days')
+  const [expiryDate, setExpiryDate] = useState(
+    sub?.trialEndsAt
+      ? sub.trialEndsAt.slice(0, 10)
+      : sub?.currentPeriodEnd && !sub.neverExpires
+        ? sub.currentPeriodEnd.slice(0, 10)
+        : ''
+  )
+  const [neverExpire, setNeverExpire] = useState(Boolean(sub?.neverExpires))
   const [tierId, setTierId] = useState(sub?.tier?.id ?? '')
-  const [cycle, setCycle] = useState<'monthly' | 'yearly'>((sub?.billingCycle as 'monthly' | 'yearly') || 'monthly')
+  const [cycle, setCycle] = useState<'monthly' | 'yearly' | 'lifetime'>((sub?.billingCycle as 'monthly' | 'yearly' | 'lifetime') || 'monthly')
+  const [planExpiryDate, setPlanExpiryDate] = useState(
+    sub?.currentPeriodEnd && !sub.neverExpires ? sub.currentPeriodEnd.slice(0, 10) : ''
+  )
   const [confirm, setConfirm] = useState('')
   const [pwMode, setPwMode] = useState<'email' | 'temporary'>('email')
   const [tempPassword, setTempPassword] = useState<string | null>(null)
@@ -1758,32 +1771,129 @@ function ActionDialogs({ dialog, data, onClose, onDone }: {
           </Field>
         </AdminModal>
       )
-    case 'extend':
+    case 'extend': {
+      const dateOk = neverExpire || Boolean(expiryDate)
       return (
         <AdminModal
           open
           onClose={onClose}
-          title={trial ? 'Extend trial' : 'Extend subscription'}
-          description={trial ? `Trial currently ends ${fmtDate(sub?.trialEndsAt)}.` : `Current period ends ${fmtDate(sub?.currentPeriodEnd)}. Added days are free of charge.`}
-          footer={footer('Extend', () => run({ action: trial ? 'extend_trial' : 'extend', days: daysN, reason }), 'primary', !reasonOk || !daysOk)}
+          title={trial ? 'Extend or set trial date' : 'Extend or set expiry date'}
+          description={
+            sub?.neverExpires
+              ? 'Currently set to never expire. You can set a specific expiry date below.'
+              : trial
+                ? `Trial currently ends ${fmtDate(sub?.trialEndsAt)}.`
+                : `Current period ends ${fmtDate(sub?.currentPeriodEnd)}.`
+          }
+          footer={
+            extendMode === 'days'
+              ? footer('Extend', () => run({ action: trial ? 'extend_trial' : 'extend', days: daysN, reason }), 'primary', !reasonOk || !daysOk)
+              : footer('Save expiry date', () => run({ action: 'set_expiry', expiresAt: neverExpire ? null : expiryDate, reason }), 'primary', !reasonOk || !dateOk)
+          }
         >
           {err}
           <div className="space-y-4">
-            <Field label="Days to add" htmlFor="act-days" required hint="Counted from the current end date, or from today if it has passed.">
-              <Input id="act-days" type="number" inputMode="numeric" min={1} max={366} value={days} onChange={(e) => setDays(e.target.value)} />
-            </Field>
+            <SegmentedControl
+              ariaLabel="Expiry update mode"
+              value={extendMode}
+              onChange={setExtendMode}
+              options={[
+                ...(sub?.neverExpires ? [] : [{ value: 'days' as const, label: 'Add days' }]),
+                { value: 'date' as const, label: 'Set exact date' },
+              ]}
+              size="sm"
+            />
+            {extendMode === 'days' ? (
+              <Field label="Days to add" htmlFor="act-days" required hint="Counted from the current end date, or from today if it has passed.">
+                <Input id="act-days" type="number" inputMode="numeric" min={1} max={366} value={days} onChange={(e) => setDays(e.target.value)} />
+              </Field>
+            ) : (
+              <Field
+                label="Expiry date"
+                htmlFor="act-expiry-date"
+                required={!neverExpire}
+                hint={neverExpire ? 'Vendor will never expire.' : 'Pick the new period end date (sign-in includes a 3-day grace window).'}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    id="act-expiry-date"
+                    type="date"
+                    value={neverExpire ? '' : expiryDate}
+                    disabled={neverExpire}
+                    onChange={(e) => {
+                      setNeverExpire(false)
+                      setExpiryDate(e.target.value)
+                    }}
+                    className="w-full sm:w-48"
+                  />
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const d = new Date()
+                      d.setDate(d.getDate() + 14)
+                      setNeverExpire(false)
+                      setExpiryDate(d.toISOString().slice(0, 10))
+                    }}
+                  >
+                    +14 days
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const d = new Date()
+                      d.setMonth(d.getMonth() + 1)
+                      setNeverExpire(false)
+                      setExpiryDate(d.toISOString().slice(0, 10))
+                    }}
+                  >
+                    +1 month
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const d = new Date()
+                      d.setFullYear(d.getFullYear() + 1)
+                      setNeverExpire(false)
+                      setExpiryDate(d.toISOString().slice(0, 10))
+                    }}
+                  >
+                    +1 year
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={neverExpire ? 'primary' : 'ghost'}
+                    onClick={() => setNeverExpire((v) => !v)}
+                  >
+                    Never expires
+                  </Button>
+                </div>
+              </Field>
+            )}
             {reasonField()}
           </div>
         </AdminModal>
       )
+    }
     case 'plan':
       return (
         <AdminModal
           open
           onClose={onClose}
           title="Change plan"
-          description="Moves the vendor to another plan without charging them. The new plan’s current price applies from the next renewal."
-          footer={footer('Change plan', () => run({ action: 'change_plan', tierId, billingCycle: targetFree ? undefined : cycle, reason }), 'primary', !reasonOk || !tierId)}
+          description="Moves the vendor to another plan without charging them. You can also set a new expiry date."
+          footer={footer(
+            'Change plan',
+            () =>
+              run({
+                action: 'change_plan',
+                tierId,
+                billingCycle: targetFree ? undefined : cycle,
+                planExpiresAt: !targetFree && planExpiryDate ? planExpiryDate : undefined,
+                reason,
+              }),
+            'primary',
+            !reasonOk || !tierId
+          )}
         >
           {err}
           <div className="space-y-4">
@@ -1797,16 +1907,72 @@ function ActionDialogs({ dialog, data, onClose, onDone }: {
               </Select>
             </Field>
             {!targetFree && (
-              <Field label="Billing cycle">
-                <SegmentedControl ariaLabel="Billing cycle" value={cycle} onChange={setCycle} options={[{ value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' }]} size="sm" />
-              </Field>
+              <>
+                <Field label="Billing cycle">
+                  <SegmentedControl
+                    ariaLabel="Billing cycle"
+                    value={cycle}
+                    onChange={setCycle}
+                    options={[
+                      { value: 'monthly', label: 'Monthly' },
+                      { value: 'yearly', label: 'Yearly' },
+                      { value: 'lifetime', label: 'Lifetime' },
+                    ]}
+                    size="sm"
+                  />
+                </Field>
+                <Field
+                  label="Plan expiry date (optional)"
+                  htmlFor="act-plan-expiry"
+                  hint={planExpiryDate ? `Period will end on ${planExpiryDate}.` : cycle === 'lifetime' ? 'Leave blank for never-expiring lifetime access.' : 'Leave blank to keep the current period (or start a complimentary period from free/trial).'}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      id="act-plan-expiry"
+                      type="date"
+                      value={planExpiryDate}
+                      onChange={(e) => setPlanExpiryDate(e.target.value)}
+                      className="w-full sm:w-48"
+                    />
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        const d = new Date()
+                        d.setMonth(d.getMonth() + 1)
+                        setPlanExpiryDate(d.toISOString().slice(0, 10))
+                      }}
+                    >
+                      +1 month
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        const d = new Date()
+                        d.setFullYear(d.getFullYear() + 1)
+                        setPlanExpiryDate(d.toISOString().slice(0, 10))
+                      }}
+                    >
+                      +1 year
+                    </Button>
+                    {planExpiryDate && (
+                      <Button size="sm" variant="ghost" onClick={() => setPlanExpiryDate('')}>
+                        Clear
+                      </Button>
+                    )}
+                  </div>
+                </Field>
+              </>
             )}
             <p className="text-[13px] text-adm-muted">
               {targetFree
                 ? 'The free plan does not expire.'
-                : sub?.status === 'trial' || sub?.neverExpires
-                  ? `A complimentary first ${cycle === 'yearly' ? 'year' : 'month'} starts today.`
-                  : 'The current paid period is kept as it is.'}
+                : planExpiryDate
+                  ? `The plan will stay active until ${planExpiryDate}.`
+                  : cycle === 'lifetime'
+                    ? 'Lifetime plans do not expire unless an expiry date is set above.'
+                    : sub?.status === 'trial' || sub?.neverExpires
+                      ? `A complimentary first ${cycle === 'yearly' ? 'year' : 'month'} starts today.`
+                      : 'The current paid period is kept as it is.'}
             </p>
             {reasonField()}
           </div>
