@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { authWithCompany } from '@/lib/auth'
 import { withTenant } from '@/lib/db'
-import { items, repairJobParts, repairJobs, warehouseStock } from '@/lib/db/schema'
+import { items, repairJobParts, repairJobs } from '@/lib/db/schema'
 import { validateBody } from '@/lib/validation/helpers'
+import { applyStockChange } from '@/lib/inventory/apply-stock-change'
 
 const updateJobSchema = z.object({
   status: z.enum(['RECEIVED', 'DIAGNOSING', 'WAITING_FOR_PARTS', 'REPAIRING', 'READY_FOR_PICKUP', 'DELIVERED']).optional(),
@@ -127,20 +128,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           })
           .returning()
 
-        // Deduct spare part from branch warehouse stock if a stock row exists
-        await tx
-          .update(warehouseStock)
-          .set({
-            currentStock: sql`GREATEST(0, ${warehouseStock.currentStock} - ${parsed.data.quantity})`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(warehouseStock.tenantId, session.user.tenantId),
-              eq(warehouseStock.warehouseId, job.branchId),
-              eq(warehouseStock.itemId, part.id)
-            )
-          )
+        // Deduct spare part from branch warehouse stock via applyStockChange
+        await applyStockChange(tx, {
+          tenantId: session.user.tenantId,
+          warehouseId: job.branchId,
+          itemId: part.id,
+          mode: 'delta',
+          qty: -parsed.data.quantity,
+          type: 'out',
+          referenceType: 'repair_job',
+          referenceId: job.id,
+          notes: `Spare part assigned to ${job.jobNumber}`,
+          userId: session.user.id,
+          source: 'repair_job',
+          idempotencyKey: `repair_job_part:${partRow.id}`,
+        })
 
         return partRow
       })
