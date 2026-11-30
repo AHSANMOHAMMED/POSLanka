@@ -59,6 +59,9 @@ export async function POST(request: NextRequest) {
       if (!tenant || tenant.status !== 'active') return fail()
       const user = await withTenant(tenant.id, (tdb) => findLoginUser(tdb, tenant, login, { activeOnly: true }))
       if (!user || !(await bcrypt.compare(password, user.passwordHash))) return fail()
+      if (tenant.planExpiresAt && new Date(tenant.planExpiresAt) < new Date()) {
+        return fail(403, { error: `${tenant.name} subscription has expired. Please renew or contact skyERPOS support.` })
+      }
       return ok({ kind: 'staff', slug: tenant.slug, name: tenant.name, landing: landingPathForRole(user.role, tenant) })
     }
 
