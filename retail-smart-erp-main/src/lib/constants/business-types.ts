@@ -125,6 +125,15 @@ export const BUSINESS_TYPES: BusinessType[] = [
     features: ['Vehicle Inventory', 'Sales Orders', 'Trade-ins', 'Financing'],
   },
   {
+    value: 'RIDE_ON_VEHICLES_AND_REPAIRS',
+    label: 'Kids Ride-On Vehicles, E-Bikes & Hobby Store',
+    icon: Car,
+    emoji: '🏎️',
+    description: 'Kids ride-on cars, electric dirtbikes, drones, spare parts, repair garage & COD dispatch',
+    color: 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400',
+    features: ['Chassis/Motor Serials', 'Digital Warranty Cards', 'Repair Garage Board', 'COD & Koko/Mintpay'],
+  },
+  {
     // Runs several of the types above in one business (tenants.business_segments)
     value: 'mall',
     label: 'Mall / Multi-shop',

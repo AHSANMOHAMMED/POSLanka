@@ -41,6 +41,8 @@ const saleCartItemSchema = cartItemSchema.extend({
   taxBreakdown: z.array(taxBreakdownItemSchema).optional(),
   taxAmount: z.coerce.number().min(0).optional(),
   serialNumberIds: z.array(uuidSchema).optional(),
+  /** Ride-On Vehicles & Repairs: product_serials IDs selected at POS checkout */
+  rideOnSerialIds: z.array(uuidSchema).optional(),
   batchId: optionalUuid,
   /** D1: batch number (e.g. GS1 AI 10 from a scan), resolved to a batch of the item */
   batchNumber: z.string().trim().max(100).optional(),
@@ -72,6 +74,8 @@ export const createSaleSchema = z.object({
   vehicleDescription: z.string().max(500).optional(),
   cartItems: z.array(saleCartItemSchema).min(1, 'Cart cannot be empty').max(200, 'Maximum 200 items'),
   paymentMethod: paymentMethodSchema.optional(),
+  /** Order fulfillment type (Ride-On & e-commerce): IN_STORE | COD_DELIVERY | ONLINE_PAID */
+  orderType: z.enum(['IN_STORE', 'COD_DELIVERY', 'ONLINE_PAID']).optional(),
   /** Split tender at POS — when present, overrides single paymentMethod for payment rows */
   paymentSplits: z.array(paymentSplitSchema).max(10).optional(),
   /** Card slip / terminal auth reference for card tender */

@@ -194,6 +194,9 @@ export function getPaymentMethodLabel(method: PaymentMethod): string {
     credit: 'Store Credit',
     gift_card: 'Gift Card',
     cheque: 'Cheque',
+    koko: 'Koko',
+    mintpay: 'Mintpay',
+    cod: 'Cash on Delivery',
   }
   return labels[method] || method
 }

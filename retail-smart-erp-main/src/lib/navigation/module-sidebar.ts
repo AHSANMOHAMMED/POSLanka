@@ -117,6 +117,9 @@ const ROUTE_MODULE_MAP: [string, string][] = [
   ['/warranty-claims', 'selling'],
   ['/print-jobs', 'selling'],
   ['/service-jobs', 'selling'],
+  ['/garage', 'selling'],
+  ['/cod-tracker', 'selling'],
+  ['/warranties', 'selling'],
   ['/pharmacy/prescriptions', 'selling'],
   ['/pharmacy/patients', 'selling'],
   ['/pharmacy/dispensing', 'selling'],
@@ -455,6 +458,9 @@ const MODULE_SIDEBARS: Record<string, SidebarSection[]> = {
         // 0193 job cards (label from terminology: Repair Jobs / Tailoring & Alterations / Service Tickets);
         // counter staff and technicians both use it, the API checks per action
         { href: '/service-jobs', label: 'Service Jobs', icon: 'Wrench', businessTypes: ['electronics', 'textile', 'office', 'retail', 'hardware'] },
+        { href: '/garage', label: 'Repair Garage', icon: 'Wrench', businessTypes: ['RIDE_ON_VEHICLES_AND_REPAIRS'] },
+        { href: '/cod-tracker', label: 'COD & Courier Tracker', icon: 'Truck', businessTypes: ['RIDE_ON_VEHICLES_AND_REPAIRS'] },
+        { href: '/warranties', label: 'Warranty Lookup', icon: 'ShieldCheck', businessTypes: ['RIDE_ON_VEHICLES_AND_REPAIRS'] },
       ],
     },
   ],

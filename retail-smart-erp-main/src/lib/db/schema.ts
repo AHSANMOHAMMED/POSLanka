@@ -1,18 +1,18 @@
-import { pgTable, uuid, varchar, text, timestamp, decimal, integer, boolean, jsonb, date, time, pgEnum, uniqueIndex, bigint, real, primaryKey } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, text, timestamp, decimal, integer, boolean, jsonb, date, time, pgEnum, uniqueIndex, index, bigint, real, primaryKey } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 
 // ==================== ENUMS ====================
 
 export const planEnum = pgEnum('plan', ['trial', 'basic', 'standard', 'premium'])
 export const tenantStatusEnum = pgEnum('tenant_status', ['active', 'suspended', 'cancelled', 'locked'])
-export const businessTypeEnum = pgEnum('business_type', ['retail', 'restaurant', 'supermarket', 'auto_service', 'dealership', 'pharmacy', 'electronics', 'hardware', 'print_studio', 'office', 'textile', 'mall'])
+export const businessTypeEnum = pgEnum('business_type', ['retail', 'restaurant', 'supermarket', 'auto_service', 'dealership', 'pharmacy', 'electronics', 'hardware', 'print_studio', 'office', 'textile', 'mall', 'RIDE_ON_VEHICLES_AND_REPAIRS'])
 export const userRoleEnum = pgEnum('user_role', [
   'owner', 'manager', 'cashier', 'technician', 'chef', 'waiter',
   'system_manager', 'accounts_manager', 'sales_manager', 'purchase_manager',
   'hr_manager', 'stock_manager', 'pos_user', 'report_user', 'dealer_sales'
 ])
-export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'card', 'bank_transfer', 'credit', 'gift_card', 'cheque'])
-export type PaymentMethod = 'cash' | 'card' | 'bank_transfer' | 'credit' | 'gift_card' | 'cheque'
+export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'card', 'bank_transfer', 'credit', 'gift_card', 'cheque', 'koko', 'mintpay', 'cod'])
+export type PaymentMethod = 'cash' | 'card' | 'bank_transfer' | 'credit' | 'gift_card' | 'cheque' | 'koko' | 'mintpay' | 'cod'
 export const saleStatusEnum = pgEnum('sale_status', ['pending', 'partial', 'completed', 'void'])
 export const workOrderStatusEnum = pgEnum('work_order_status', ['draft', 'confirmed', 'in_progress', 'completed', 'invoiced', 'cancelled'])
 export const appointmentStatusEnum = pgEnum('appointment_status', ['scheduled', 'confirmed', 'arrived', 'completed', 'cancelled', 'no_show'])
@@ -1826,6 +1826,17 @@ export const items = pgTable('items', {
   areaUnit: varchar('area_unit', { length: 4 }).notNull().default('sqft').$type<'sqft' | 'sqm'>(),
   minChargeArea: decimal('min_charge_area', { precision: 10, scale: 2 }),
 
+  // Ride-On Vehicles, E-Bikes & Hobby Store specs (drizzle/0199)
+  specs: jsonb('specs').$type<{
+    voltage?: string
+    motorSpec?: string
+    batteryType?: string
+    color?: string
+    isSparePart?: boolean
+    warrantyMonths?: number
+    warrantyType?: 'SERVICE_ONLY' | 'MOTOR_AND_BATTERY' | 'FULL_REPLACEMENT'
+  }>(),
+
   // Tax
   taxInclusive: boolean('tax_inclusive').notNull().default(false), // DEPRECATED: use taxTemplateId instead
   taxTemplateId: uuid('tax_template_id').references(() => taxTemplates.id, { onDelete: 'set null' }),
@@ -2586,6 +2597,7 @@ export const sales = pgTable('sales', {
   total: decimal('total', { precision: 12, scale: 2 }).notNull().default('0'),
   paidAmount: decimal('paid_amount', { precision: 12, scale: 2 }).notNull().default('0'),
   paymentMethod: paymentMethodEnum('payment_method'),
+  orderType: varchar('order_type', { length: 20 }).$type<'IN_STORE' | 'COD_DELIVERY' | 'ONLINE_PAID'>().notNull().default('IN_STORE'),
   paymentTermsTemplateId: uuid('payment_terms_template_id'), // FK to paymentTermsTemplates
   status: saleStatusEnum('status').notNull().default('pending'),
   isReturn: boolean('is_return').notNull().default(false),
@@ -3452,6 +3464,7 @@ export const salarySlips = pgTable('salary_slips', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+
 // Salary slip components (line items in a slip)
 export const salarySlipComponents = pgTable('salary_slip_components', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -3503,6 +3516,7 @@ export const payrollRuns = pgTable('payroll_runs', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
 
 // Advance recoveries taken by a submitted salary slip (drizzle/0153) — reversed on slip cancel
 export const salarySlipAdvanceRecoveries = pgTable('salary_slip_advance_recoveries', {
@@ -3570,6 +3584,7 @@ export const attendanceDevices = pgTable('attendance_devices', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
 
 // Platform table (no tenant / RLS): serials that contacted /iclock before being registered
 export const attendancePendingDevices = pgTable('attendance_pending_devices', {
@@ -3670,6 +3685,7 @@ export const leaveRequests = pgTable('leave_requests', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+
 // Employee advances
 export const employeeAdvances = pgTable('employee_advances', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -3714,6 +3730,7 @@ export const employeeAdvances = pgTable('employee_advances', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
 
 // Advance recovery records (tracks each salary slip deduction)
 export const advanceRecoveryRecords = pgTable('advance_recovery_records', {
@@ -6962,6 +6979,7 @@ export const quotations = pgTable('quotations', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+
 export const quotationItems = pgTable('quotation_items', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
@@ -7007,6 +7025,7 @@ export const creditNotes = pgTable('credit_notes', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
 
 export const creditNoteItems = pgTable('credit_note_items', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -7424,6 +7443,7 @@ export const priceLists = pgTable('price_lists', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+
 export const priceListItems = pgTable('price_list_items', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
@@ -7473,6 +7493,7 @@ export const promotions = pgTable('promotions', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
 
 // One row per (sale, promotion) actually granted — drives usage / per-customer limits.
 export const promotionRedemptions = pgTable('promotion_redemptions', {
@@ -7524,6 +7545,7 @@ export const recurringInvoices = pgTable('recurring_invoices', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
 
 export const recurringInvoiceItems = pgTable('recurring_invoice_items', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -7616,6 +7638,7 @@ export const projects = pgTable('projects', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+
 export const projectTasks = pgTable('project_tasks', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
@@ -7673,3 +7696,99 @@ export const projectTimeEntries = pgTable('project_time_entries', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
+// ==================== RIDE-ON VEHICLES, E-BIKES & HOBBY STORE (drizzle/0199) ====================
+
+export type ProductSerialStatus = 'IN_STOCK' | 'SOLD' | 'IN_REPAIR' | 'RETURNED' | 'DEFECTIVE'
+export type WarrantyType = 'SERVICE_ONLY' | 'MOTOR_AND_BATTERY' | 'FULL_REPLACEMENT'
+export type WarrantyStatus = 'ACTIVE' | 'EXPIRED' | 'VOID'
+export type RepairJobStatus = 'RECEIVED' | 'DIAGNOSING' | 'WAITING_FOR_PARTS' | 'REPAIRING' | 'READY_FOR_PICKUP' | 'DELIVERED'
+export type OrderDispatchStatus = 'PENDING_DISPATCH' | 'IN_TRANSIT' | 'DELIVERED' | 'RETURNED_RTO'
+
+export const productSerials = pgTable('product_serials', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  branchId: uuid('branch_id').notNull().references(() => warehouses.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull().references(() => items.id, { onDelete: 'cascade' }),
+  variantId: uuid('variant_id'),
+  serialNumber: varchar('serial_number', { length: 255 }).notNull(),
+  status: varchar('status', { length: 20 }).$type<ProductSerialStatus>().notNull().default('IN_STOCK'),
+  saleItemId: uuid('sale_item_id').references(() => saleItems.id, { onDelete: 'set null' }),
+  warrantyExpiresAt: timestamp('warranty_expires_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('idx_product_serials_tenant').on(t.tenantId),
+  index('idx_product_serials_branch_product').on(t.tenantId, t.branchId, t.productId),
+  uniqueIndex('uq_product_serials_tenant_serial').on(t.tenantId, t.serialNumber),
+])
+
+export const warranties = pgTable('warranties', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
+  saleId: uuid('sale_id').notNull().references(() => sales.id, { onDelete: 'cascade' }),
+  productSerialId: uuid('product_serial_id').references(() => productSerials.id, { onDelete: 'set null' }),
+  warrantyCode: varchar('warranty_code', { length: 64 }).notNull(),
+  warrantyPeriodMonths: integer('warranty_period_months').notNull().default(12),
+  warrantyType: varchar('warranty_type', { length: 30 }).$type<WarrantyType>().notNull().default('MOTOR_AND_BATTERY'),
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date').notNull(),
+  status: varchar('status', { length: 20 }).$type<WarrantyStatus>().notNull().default('ACTIVE'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('idx_warranties_tenant').on(t.tenantId),
+  index('idx_warranties_sale').on(t.saleId),
+  uniqueIndex('uq_warranties_tenant_code').on(t.tenantId, t.warrantyCode),
+])
+
+export const repairJobs = pgTable('repair_jobs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  branchId: uuid('branch_id').notNull().references(() => warehouses.id, { onDelete: 'cascade' }),
+  jobNumber: varchar('job_number', { length: 50 }).notNull(),
+  customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
+  productId: uuid('product_id').references(() => items.id, { onDelete: 'set null' }),
+  serialNumber: varchar('serial_number', { length: 255 }),
+  vehicleDescription: varchar('vehicle_description', { length: 255 }).notNull(),
+  issueReported: text('issue_reported').notNull(),
+  technicianId: uuid('technician_id').references(() => users.id, { onDelete: 'set null' }),
+  estimatedCost: decimal('estimated_cost', { precision: 12, scale: 2 }).notNull().default('0'),
+  finalCost: decimal('final_cost', { precision: 12, scale: 2 }),
+  status: varchar('status', { length: 30 }).$type<RepairJobStatus>().notNull().default('RECEIVED'),
+  notes: text('notes'),
+  saleId: uuid('sale_id').references(() => sales.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+}, (t) => [
+  index('idx_repair_jobs_tenant').on(t.tenantId),
+  index('idx_repair_jobs_status').on(t.tenantId, t.status),
+  uniqueIndex('uq_repair_jobs_tenant_job_number').on(t.tenantId, t.jobNumber),
+])
+
+export const repairJobParts = pgTable('repair_job_parts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  repairJobId: uuid('repair_job_id').notNull().references(() => repairJobs.id, { onDelete: 'cascade' }),
+  sparePartProductId: uuid('spare_part_product_id').notNull().references(() => items.id, { onDelete: 'restrict' }),
+  quantity: decimal('quantity', { precision: 12, scale: 3 }).notNull().default('1'),
+  unitPrice: decimal('unit_price', { precision: 12, scale: 2 }).notNull().default('0'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('idx_repair_job_parts_tenant').on(t.tenantId),
+  index('idx_repair_job_parts_job').on(t.repairJobId),
+])
+
+export const orderDispatches = pgTable('order_dispatches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  saleId: uuid('sale_id').notNull().references(() => sales.id, { onDelete: 'cascade' }),
+  courierName: varchar('courier_name', { length: 120 }),
+  waybillNumber: varchar('waybill_number', { length: 120 }),
+  codAmount: decimal('cod_amount', { precision: 12, scale: 2 }).notNull().default('0'),
+  deliveryStatus: varchar('delivery_status', { length: 30 }).$type<OrderDispatchStatus>().notNull().default('PENDING_DISPATCH'),
+  codSettled: boolean('cod_settled').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('idx_order_dispatches_tenant').on(t.tenantId),
+  index('idx_order_dispatches_sale').on(t.saleId),
+])

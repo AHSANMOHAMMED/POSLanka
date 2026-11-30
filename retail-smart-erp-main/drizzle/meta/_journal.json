@@ -1331,6 +1331,13 @@
       "when": 1771446443033,
       "tag": "0198_sale_item_discount_value",
       "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1771446444033,
+      "tag": "0199_ride_on_vehicles_and_repairs",
+      "breakpoints": true
     }
   ]
 }

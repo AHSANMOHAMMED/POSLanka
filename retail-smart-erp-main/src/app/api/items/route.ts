@@ -416,7 +416,7 @@ export async function POST(request: NextRequest) {
       isWeighable, warehouseId,
       // Auto parts fields
       oemPartNumber, alternatePartNumbers, brand, condition, reorderQty, binLocation,
-      supplierId, supplierPartNumber, leadTimeDays, weight, dimensions, warrantyMonths, imageUrl, supersededBy,
+      supplierId, supplierPartNumber, leadTimeDays, weight, dimensions, warrantyMonths, specs, imageUrl, supersededBy,
       // Restaurant fields
       preparationTime, allergens, calories, isVegetarian, isVegan, isGlutenFree, spiceLevel, availableFrom, availableTo,
       // Supermarket fields
@@ -491,6 +491,7 @@ export async function POST(request: NextRequest) {
           weight: weight ? String(weight) : null,
           dimensions: dimensions || null,
           warrantyMonths: warrantyMonths || null,
+          specs: specs || null,
           imageUrl: imageUrl || null,
           supersededBy: supersededBy || null,
           // Restaurant fields

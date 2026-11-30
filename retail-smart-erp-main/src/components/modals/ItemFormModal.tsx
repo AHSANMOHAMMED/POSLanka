@@ -151,8 +151,9 @@ export function ItemFormModal({ isOpen, onClose, onSaved, editItem }: ItemFormMo
   const canEditCostPrice = useFeatureFlag('owner_edit_item_cost_price')
   // Freshness tab (PLU, shelf life, storage temperature, expiry): supermarket and pharmacy
   const isSupermarket = runs('supermarket') || isPharmacy
+  const isRideOn = runs('RIDE_ON_VEHICLES_AND_REPAIRS')
   // Warranty months: vehicle businesses; a mall also for its electronics department
-  const showWarranty = isAutoService || !businessType || (scope.isMall && runs('electronics'))
+  const showWarranty = isAutoService || isRideOn || !businessType || (scope.isMall && runs('electronics'))
   const variantTypes = ['retail', 'supermarket', 'pharmacy', 'textile', 'hardware']
   const variantsApply = runs(variantTypes)
   const [saving, setSaving] = useState(false)
@@ -223,6 +224,12 @@ export function ItemFormModal({ isOpen, onClose, onSaved, editItem }: ItemFormMo
     weight: '',
     dimensions: '',
     warrantyMonths: '',
+    specVoltage: '',
+    specMotorSpec: '',
+    specBatteryType: '',
+    specColor: '',
+    specIsSparePart: false,
+    specWarrantyType: 'MOTOR_AND_BATTERY' as 'SERVICE_ONLY' | 'MOTOR_AND_BATTERY' | 'FULL_REPLACEMENT',
     imageUrl: '',
     supersededBy: '',
     // Restaurant fields
@@ -386,6 +393,12 @@ export function ItemFormModal({ isOpen, onClose, onSaved, editItem }: ItemFormMo
           weight: editItem.weight || '',
           dimensions: editItem.dimensions || '',
           warrantyMonths: editItem.warrantyMonths?.toString() || '',
+          specVoltage: (editItem as { specs?: { voltage?: string } }).specs?.voltage || '',
+          specMotorSpec: (editItem as { specs?: { motorSpec?: string } }).specs?.motorSpec || '',
+          specBatteryType: (editItem as { specs?: { batteryType?: string } }).specs?.batteryType || '',
+          specColor: (editItem as { specs?: { color?: string } }).specs?.color || '',
+          specIsSparePart: Boolean((editItem as { specs?: { isSparePart?: boolean } }).specs?.isSparePart),
+          specWarrantyType: (editItem as { specs?: { warrantyType?: 'SERVICE_ONLY' | 'MOTOR_AND_BATTERY' | 'FULL_REPLACEMENT' } }).specs?.warrantyType || 'MOTOR_AND_BATTERY',
           imageUrl: editItem.imageUrl || '',
           supersededBy: editItem.supersededBy || '',
           // Restaurant fields
@@ -469,6 +482,12 @@ export function ItemFormModal({ isOpen, onClose, onSaved, editItem }: ItemFormMo
       weight: '',
       dimensions: '',
       warrantyMonths: '',
+      specVoltage: '',
+      specMotorSpec: '',
+      specBatteryType: '',
+      specColor: '',
+      specIsSparePart: false,
+      specWarrantyType: 'MOTOR_AND_BATTERY' as 'SERVICE_ONLY' | 'MOTOR_AND_BATTERY' | 'FULL_REPLACEMENT',
       imageUrl: '',
       supersededBy: '',
       preparationTime: '',
@@ -668,6 +687,15 @@ export function ItemFormModal({ isOpen, onClose, onSaved, editItem }: ItemFormMo
             ? formData.alternatePartNumbers.split(',').map(s => s.trim()).filter(Boolean)
             : null,
           brand: formData.brand || null,
+          specs: isRideOn ? {
+            voltage: formData.specVoltage || undefined,
+            motorSpec: formData.specMotorSpec || undefined,
+            batteryType: formData.specBatteryType || undefined,
+            color: formData.specColor || undefined,
+            isSparePart: formData.specIsSparePart,
+            warrantyMonths: formData.warrantyMonths ? parseInt(formData.warrantyMonths, 10) : undefined,
+            warrantyType: formData.specWarrantyType,
+          } : undefined,
           condition: formData.condition || 'new',
           supplierId: formData.supplierId || null,
           supplierPartNumber: formData.supplierPartNumber || null,
@@ -1126,7 +1154,79 @@ export function ItemFormModal({ isOpen, onClose, onSaved, editItem }: ItemFormMo
                       Gift Card Item
                     </span>
                   </label>
+                  {isRideOn && (
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData.specIsSparePart}
+                        onChange={(e) => setFormData({ ...formData, specIsSparePart: e.target.checked })}
+                        className="w-4 h-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500"
+                      />
+                      <span className="text-sm font-medium dark:text-gray-300">
+                        Is Spare Part (for Repair Garage)
+                      </span>
+                    </label>
+                  )}
                 </div>
+
+                {isRideOn && (
+                  <div className="pt-4 border-t dark:border-gray-700 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div>
+                      <FormLabel>Battery Voltage</FormLabel>
+                      <FormInput
+                        value={formData.specVoltage}
+                        onChange={(e) => setFormData({ ...formData, specVoltage: e.target.value })}
+                        placeholder="e.g. 12V, 24V, 36V"
+                      />
+                    </div>
+                    <div>
+                      <FormLabel>Motor Wattage / Spec</FormLabel>
+                      <FormInput
+                        value={formData.specMotorSpec}
+                        onChange={(e) => setFormData({ ...formData, specMotorSpec: e.target.value })}
+                        placeholder="e.g. 200W Brushless"
+                      />
+                    </div>
+                    <div>
+                      <FormLabel>Battery Type</FormLabel>
+                      <FormInput
+                        value={formData.specBatteryType}
+                        onChange={(e) => setFormData({ ...formData, specBatteryType: e.target.value })}
+                        placeholder="e.g. Lithium-Ion / SLA"
+                      />
+                    </div>
+                    <div>
+                      <FormLabel>Color</FormLabel>
+                      <FormInput
+                        value={formData.specColor}
+                        onChange={(e) => setFormData({ ...formData, specColor: e.target.value })}
+                        placeholder="e.g. Matte Red"
+                      />
+                    </div>
+                    <div>
+                      <FormLabel>Warranty Duration (Months)</FormLabel>
+                      <FormInput
+                        type="number"
+                        min={0}
+                        value={formData.warrantyMonths}
+                        onChange={(e) => setFormData({ ...formData, warrantyMonths: e.target.value })}
+                        placeholder="e.g. 12"
+                      />
+                    </div>
+                    <div>
+                      <FormLabel>Warranty Coverage Type</FormLabel>
+                      <select
+                        value={formData.specWarrantyType}
+                        onChange={(e) => setFormData({ ...formData, specWarrantyType: e.target.value as typeof formData.specWarrantyType })}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800"
+                      >
+                        <option value="MOTOR_AND_BATTERY">Motor &amp; Battery</option>
+                        <option value="SERVICE_ONLY">Service Only</option>
+                        <option value="FULL_REPLACEMENT">Full Replacement</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
 
                 {!editItem && formData.productType === 'stockable' && (
                   <div className="pt-4 border-t dark:border-gray-700">

@@ -16,6 +16,7 @@ export const BUSINESS_TYPE_LABELS: Record<string, string> = {
   textile: 'Textile & Clothing',
   auto_service: 'Auto Service',
   dealership: 'Vehicle Dealership',
+  RIDE_ON_VEHICLES_AND_REPAIRS: 'Kids Ride-On Vehicles, E-Bikes & Hobby Store',
   [MALL]: 'Mall / Multi-shop',
 }
 

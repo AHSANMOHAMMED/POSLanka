@@ -11,7 +11,7 @@
  *    the selected line.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { X, Loader2, Wallet, Gift, Banknote, CreditCard, Building2, Smartphone, Search, CheckCircle, AlertTriangle, RotateCcw, FileText, CalendarClock, Plus, Trash2, Calculator, User, UserCheck, Check, Sparkles, ArrowRight } from 'lucide-react'
+import { X, Loader2, Wallet, Gift, Banknote, CreditCard, Building2, Smartphone, Search, CheckCircle, AlertTriangle, RotateCcw, FileText, CalendarClock, Plus, Trash2, Calculator, User, UserCheck, Check, Sparkles, ArrowRight, Truck } from 'lucide-react'
 import { FormInput } from '@/components/ui/form-elements'
 import { useCurrency } from '@/hooks/useCurrency'
 import { useI18n } from '@/hooks/useI18n'
@@ -28,6 +28,9 @@ const PAYMENT_METHOD_META: Record<string, { icon: typeof Banknote; label: string
   credit: { icon: Wallet, label: 'Credit' },
   gift_card: { icon: Gift, label: 'Gift Card' },
   cheque: { icon: FileText, label: 'Cheque' },
+  koko: { icon: Smartphone, label: 'Koko' },
+  mintpay: { icon: Smartphone, label: 'Mintpay' },
+  cod: { icon: Truck, label: 'COD' },
   mobile_payment: { icon: Smartphone, label: 'Mobile' },
   original: { icon: RotateCcw, label: 'Original methods' },
 }

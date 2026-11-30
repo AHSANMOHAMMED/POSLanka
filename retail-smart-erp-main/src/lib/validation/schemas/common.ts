@@ -192,7 +192,7 @@ export const planSchema = z.enum(planValues) // schema.ts: planEnum
 export const tenantStatusValues = ['active', 'suspended', 'cancelled', 'locked'] as const
 export const tenantStatusSchema = z.enum(tenantStatusValues) // schema.ts: tenantStatusEnum
 
-export const businessTypeValues = ['retail', 'restaurant', 'supermarket', 'auto_service', 'dealership', 'pharmacy', 'electronics', 'hardware', 'print_studio', 'office', 'textile', 'mall'] as const
+export const businessTypeValues = ['retail', 'restaurant', 'supermarket', 'auto_service', 'dealership', 'pharmacy', 'electronics', 'hardware', 'print_studio', 'office', 'textile', 'mall', 'RIDE_ON_VEHICLES_AND_REPAIRS'] as const
 export const businessTypeSchema = z.enum(businessTypeValues) // schema.ts: businessTypeEnum
 
 export const userRoleValues = [
@@ -202,7 +202,7 @@ export const userRoleValues = [
 ] as const
 export const userRoleSchema = z.enum(userRoleValues) // schema.ts: userRoleEnum
 
-export const paymentMethodValues = ['cash', 'card', 'bank_transfer', 'credit', 'gift_card', 'cheque'] as const
+export const paymentMethodValues = ['cash', 'card', 'bank_transfer', 'credit', 'gift_card', 'cheque', 'koko', 'mintpay', 'cod'] as const
 export const paymentMethodSchema = z.enum(paymentMethodValues) // schema.ts: paymentMethodEnum
 
 export const saleStatusValues = ['pending', 'partial', 'completed', 'void'] as const

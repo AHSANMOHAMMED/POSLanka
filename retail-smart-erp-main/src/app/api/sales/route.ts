@@ -2,7 +2,7 @@ import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { authWithCompany, resolveUserIdRequired } from '@/lib/auth'
 import { db as rawDb, withTenant } from '@/lib/db'
-import { sales, saleItems, items, payments, customers, customerCreditTransactions, workOrders, workOrderParts, insuranceEstimates, insuranceEstimateItems, vehicles, warehouseStock, warehouses, loyaltyPrograms, loyaltyTiers, loyaltyTransactions, heldSales, salesOrders, giftCards, giftCardTransactions, tenants } from '@/lib/db/schema'
+import { sales, saleItems, items, payments, customers, customerCreditTransactions, workOrders, workOrderParts, insuranceEstimates, insuranceEstimateItems, vehicles, warehouseStock, warehouses, loyaltyPrograms, loyaltyTiers, loyaltyTransactions, heldSales, salesOrders, giftCards, giftCardTransactions, tenants, productSerials, warranties, orderDispatches } from '@/lib/db/schema'
 import { eq, and, desc, sql, or, ilike, inArray } from 'drizzle-orm'
 import { escapeLikePattern } from '@/lib/utils/sql'
 import { generateActivityDescription } from '@/lib/utils/activity-log'
@@ -607,6 +607,7 @@ export async function POST(request: NextRequest) {
       total: number
       costPrice: number
       serialNumberIds?: string[]
+      rideOnSerialIds?: string[]
       batchId?: string | null
       batchNumber?: string | null
       /** index of the source line in cartItems (per-line tax data) */
@@ -697,6 +698,7 @@ export async function POST(request: NextRequest) {
         // cost of ONE unit sold (a box of 12 costs 12 × the per-piece cost)
         costPrice: item ? roundCurrency(parseFloat(item.costPrice) * pl.uomFactor) : 0,
         serialNumberIds: cartItem.serialNumberIds || undefined,
+        rideOnSerialIds: cartItem.rideOnSerialIds || undefined,
         batchId: cartItem.batchId || null,
         batchNumber: cartItem.batchNumber || null,
         sourceIndex,
@@ -1133,6 +1135,7 @@ export async function POST(request: NextRequest) {
 
       // Stock ledger results of this sale (low-stock listeners are notified after commit)
       let saleStockChanges: Array<{ result: StockChangeResult; input: StockChangeInput }> = []
+      const createdWarranties: Array<{ warrantyCode: string; serialNumber: string | null; endDate: string; warrantyType: string }> = []
 
       // Create sale and items in transaction (RLS scopes)
       const result = await db.transaction(async (tx) => {
@@ -1177,6 +1180,7 @@ export async function POST(request: NextRequest) {
         total: String(finalTotal),
         paidAmount: String(actualPaidAmount),
         paymentMethod: creditUsed > 0 && cashCardAmount === 0 ? 'credit' : (paymentMethod || 'cash'),
+        orderType: parsed.data.orderType || ((paymentMethod === 'cod' || parsed.data.paymentSplits?.some((s) => s.method === 'cod')) ? 'COD_DELIVERY' : 'IN_STORE'),
         // Issue #13: Differentiate between pending (no payment) and partial payment
         status: actualPaidAmount >= totalAmount ? 'completed' : actualPaidAmount > 0 ? 'partial' : 'pending',
         isReturn: false,
@@ -1187,6 +1191,22 @@ export async function POST(request: NextRequest) {
         couponCode: usedCoupon && appliedPromotions.length > 0 ? usedCoupon : null,
       }).returning()
       const newSale = (saleResult as typeof sales.$inferSelect[])[0]
+
+      // Ride-On Vehicles & Repairs: create order_dispatches row for COD orders
+      const resolvedOrderType = newSale.orderType
+      if (resolvedOrderType === 'COD_DELIVERY') {
+        const codSplitsAmount = (parsed.data.paymentSplits || [])
+          .filter((s) => s.method === 'cod')
+          .reduce((sum, s) => sum + Number(s.amount || 0), 0)
+        const codAmt = codSplitsAmount > 0 ? codSplitsAmount : finalTotal
+        await tx.insert(orderDispatches).values({
+          tenantId: session.user.tenantId,
+          saleId: newSale.id,
+          codAmount: String(codAmt),
+          deliveryStatus: 'PENDING_DISPATCH',
+          codSettled: false,
+        })
+      }
 
       // Quotation → sale (POS loaded the cart from ?fromQuotation): one quotation, one sale,
       // linked inside the sale transaction (RLS + explicit tenant filter)
@@ -1511,6 +1531,77 @@ export async function POST(request: NextRequest) {
                 changedBy: userId,
               })
               await applySerialWarranty(tx, cartItem.serialNumberIds, saleDateLocal, lineWarranty.warrantyUntil)
+            }
+
+            // Ride-On Vehicles & Repairs: mark product_serials as SOLD and auto-generate warranties
+            if (cartItem.rideOnSerialIds?.length) {
+              if (cartItem.rideOnSerialIds.length !== cartItem.quantity) {
+                throw new Error(`SERIAL_MISMATCH:${cartItem.name} requires ${cartItem.quantity} serial number(s), but ${cartItem.rideOnSerialIds.length} provided`)
+              }
+              const availableSerials = await tx
+                .select()
+                .from(productSerials)
+                .where(
+                  and(
+                    eq(productSerials.tenantId, session.user.tenantId),
+                    eq(productSerials.branchId, warehouseId),
+                    eq(productSerials.productId, cartItem.itemId),
+                    eq(productSerials.status, 'IN_STOCK'),
+                    inArray(productSerials.id, cartItem.rideOnSerialIds)
+                  )
+                )
+              if (availableSerials.length !== cartItem.rideOnSerialIds.length) {
+                throw new Error(`SERIAL_MISMATCH:One or more selected serial numbers for ${cartItem.name} are not IN_STOCK at this branch`)
+              }
+              const months = lockedItem.warrantyMonths ?? lockedItem.specs?.warrantyMonths ?? 12
+              const wType = lockedItem.specs?.warrantyType ?? 'MOTOR_AND_BATTERY'
+              const startDateStr = saleDateLocal
+              const endDt = new Date(`${saleDateLocal}T00:00:00Z`)
+              endDt.setUTCMonth(endDt.getUTCMonth() + months)
+              const endDateStr = endDt.toISOString().slice(0, 10)
+
+              await tx
+                .update(productSerials)
+                .set({
+                  status: 'SOLD',
+                  saleItemId: saleItemRow.id,
+                  warrantyExpiresAt: months > 0 ? endDt : null,
+                })
+                .where(
+                  and(
+                    eq(productSerials.tenantId, session.user.tenantId),
+                    inArray(productSerials.id, cartItem.rideOnSerialIds)
+                  )
+                )
+
+              if (months > 0) {
+                const insertedWarranties = await tx
+                  .insert(warranties)
+                  .values(
+                    availableSerials.map((s, idx) => ({
+                      tenantId: session.user.tenantId,
+                      customerId: customerId || null,
+                      saleId: newSale.id,
+                      productSerialId: s.id,
+                      warrantyCode: `WRN-${invoiceNo}-${idx + 1}`,
+                      warrantyPeriodMonths: months,
+                      warrantyType: wType,
+                      startDate: startDateStr,
+                      endDate: endDateStr,
+                      status: 'ACTIVE' as const,
+                    }))
+                  )
+                  .returning()
+
+                for (let i = 0; i < insertedWarranties.length; i++) {
+                  createdWarranties.push({
+                    warrantyCode: insertedWarranties[i].warrantyCode,
+                    serialNumber: availableSerials[i]?.serialNumber ?? null,
+                    endDate: insertedWarranties[i].endDate,
+                    warrantyType: insertedWarranties[i].warrantyType,
+                  })
+                }
+              }
             }
 
             stockInputs.push({
@@ -1911,7 +2002,7 @@ export async function POST(request: NextRequest) {
         offlineNotice = { saleId: result.id, invoiceNo: result.invoiceNo }
       }
 
-      return NextResponse.json(result)
+      return NextResponse.json({ ...result, warranties: createdWarranties })
     })
 
     // W6: tell managers about offline sales that differ from the catalog (after commit)

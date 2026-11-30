@@ -59,7 +59,7 @@ export interface PendingCompanyData {
   email: string | null
   phone: string | null
   address: string | null
-  businessType: 'retail' | 'restaurant' | 'supermarket' | 'auto_service' | 'dealership' | 'pharmacy' | 'electronics' | 'hardware' | 'print_studio' | 'office' | 'textile' | 'mall'
+  businessType: 'retail' | 'restaurant' | 'supermarket' | 'auto_service' | 'dealership' | 'pharmacy' | 'electronics' | 'hardware' | 'print_studio' | 'office' | 'textile' | 'mall' | 'RIDE_ON_VEHICLES_AND_REPAIRS'
   country: string
   dateFormat: string
   timeFormat: string

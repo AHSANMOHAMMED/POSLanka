@@ -17,6 +17,8 @@ import { type BusinessScope, hasBusinessType, scopeTypes } from '@/lib/business-
 
 export const FEATURE_FLAGS = [
   // Sales & POS
+  'pos_print_receipt',
+  'pos_auto_print_receipt',
   'credit_customer',
   'loyalty',
   'gift_cards',
@@ -53,6 +55,10 @@ export const FEATURE_FLAGS = [
   'warranty_claims',
   'print_jobs',
   'service_jobs',
+  'enableSerialTracking',
+  'enableWarrantyCards',
+  'enableRepairService',
+  'enableCodTracking',
   'hr_attendance',
   // Communication & platform
   'whatsapp',
@@ -106,6 +112,12 @@ const ADVANCED_REPORT_PAGES = [
 
 export const FEATURE_DEFS: FeatureDef[] = [
   // ------------------------------------------------------------------ Sales & POS
+  { key: 'pos_print_receipt', group: 'Sales & POS', default: true, label: 'POS receipt printing',
+    description: 'Allow printing paper/thermal receipts at the POS. Turn off for businesses that only use on-screen invoice preview, PDF download, and WhatsApp share.',
+    offEffect: 'Hides the Print Bill Receipt button after checkout; cashiers only see Invoice Preview, PDF, and WhatsApp.' },
+  { key: 'pos_auto_print_receipt', group: 'Sales & POS', default: true, label: 'Auto-print receipt on checkout',
+    description: 'Immediately open the print dialog (or send to thermal printer) as soon as a POS sale completes. Turn off to show the on-screen Invoice / PDF / WhatsApp options without popping up a print dialog.',
+    offEffect: 'Checkout completion opens the Invoice / PDF / WhatsApp screen without triggering the print dialog.' },
   { key: 'credit_customer', group: 'Sales & POS', default: true, label: 'Credit sales (pay later)',
     description: 'Sell on credit to customers with a credit limit; “Credit” payment at the POS.',
     offEffect: 'The POS and the app refuse “Credit” payments.' },
@@ -244,6 +256,18 @@ export const FEATURE_DEFS: FeatureDef[] = [
   { key: 'service_jobs', group: 'Industry', default: true, label: 'Service jobs (repairs, tailoring, tickets)',
     description: 'Job cards: repair jobs (device, serial / IMEI, fault, warranty check), tailoring & alteration orders (measurements, fitting date) or service tickets; estimate, advance, parts & labour, status flow, ready SMS, convert to invoice, job card print.',
     businessTypes: ['electronics', 'textile', 'office', 'retail', 'hardware'], hrefs: ['/service-jobs'], api: ['/api/service-jobs'] },
+  { key: 'enableSerialTracking', group: 'Industry', default: true, label: 'Ride-On & Hobby serial tracking',
+    description: 'Require scanning or selecting chassis/motor/drone serial numbers at checkout and track per-branch serial stock.',
+    businessTypes: ['RIDE_ON_VEHICLES_AND_REPAIRS'], api: ['/api/ride-on/serials'] },
+  { key: 'enableWarrantyCards', group: 'Industry', default: true, label: 'Digital warranty cards',
+    description: 'Auto-generate scannable warranty cards on sale completion and look up warranties by phone, invoice, or serial.',
+    businessTypes: ['RIDE_ON_VEHICLES_AND_REPAIRS'], hrefs: ['/warranties'], api: ['/api/ride-on/warranties'] },
+  { key: 'enableRepairService', group: 'Industry', default: true, label: 'Garage / repair service board',
+    description: 'Manage vehicle/drone repair job cards, technician assignments, spare parts deduction, and repair invoicing.',
+    businessTypes: ['RIDE_ON_VEHICLES_AND_REPAIRS'], hrefs: ['/garage'], api: ['/api/ride-on/repair-jobs'] },
+  { key: 'enableCodTracking', group: 'Industry', default: true, label: 'COD & courier dispatch tracker',
+    description: 'Track Cash-on-Delivery orders, courier waybills, delivery status, and COD cash settlement.',
+    businessTypes: ['RIDE_ON_VEHICLES_AND_REPAIRS'], hrefs: ['/cod-tracker'], api: ['/api/ride-on/dispatches'] },
   { key: 'hr_attendance', group: 'Industry', default: true, label: 'Attendance, shifts & leave',
     description: 'Staff attendance (fingerprint devices or manual), work shifts, leave and holidays.',
     modules: ['hr'], hrefs: ['/hr/attendance', '/hr/shifts', '/hr/attendance-devices', '/hr/leave', '/hr/holidays'],
@@ -316,6 +340,7 @@ export const BUSINESS_TYPE_FEATURE_PRESETS: Record<string, Partial<FeatureFlagsM
   // Offices: staff, attendance, payroll and billing; no counter-retail extras
   office: {
     hr_payroll: true, hr_attendance: true, service_jobs: true,
+    pos_print_receipt: false, pos_auto_print_receipt: false,
     installments: false, deliveries: false, warranty_claims: false, print_jobs: false,
     weighing_scale: false, batches_expiry: false, serial_numbers: false, variants: false, layaways: false,
     customer_display: false, loyalty: false, gift_cards: false, promotions: false, barcode_labels: false,
@@ -325,6 +350,13 @@ export const BUSINESS_TYPE_FEATURE_PRESETS: Record<string, Partial<FeatureFlagsM
     variants: true, barcode_labels: true, service_jobs: true, layaways: true,
     installments: false, deliveries: false, warranty_claims: false, print_jobs: false,
     weighing_scale: false, batches_expiry: false, serial_numbers: false,
+  },
+  // Kids Ride-On Vehicles, E-Bikes & Hobby Store
+  RIDE_ON_VEHICLES_AND_REPAIRS: {
+    enableSerialTracking: true, enableWarrantyCards: true, enableRepairService: true, enableCodTracking: true,
+    pos_print_receipt: false, pos_auto_print_receipt: false,
+    serial_numbers: true, warranty_claims: true, deliveries: true, variants: true,
+    installments: false, print_jobs: false, service_jobs: false, weighing_scale: false, batches_expiry: false,
   },
 }
 

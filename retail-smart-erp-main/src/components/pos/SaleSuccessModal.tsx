@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle, Printer, Truck } from 'lucide-react'
+import { CheckCircle, Eye, Printer, ShieldCheck, Truck } from 'lucide-react'
 import { useTerminology } from '@/hooks/useTerminology'
 import { useCurrency } from '@/hooks/useCurrency'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
@@ -18,10 +18,17 @@ interface SaleSuccessModalProps {
     customerPhone?: string | null
     paidAmount?: number | null
     changeAmount?: number | null
+    warranties?: Array<{
+      warrantyCode: string
+      serialNumber?: string | null
+      endDate: string
+      warrantyType: string
+    }>
   } | null
   lastSaleId: string | null
   onDismiss: () => void
   onPrintReceipt: (saleId: string) => void
+  onPreviewInvoice?: (saleId: string) => void
   printingReceipt?: boolean
   shopName?: string
   /** Deliveries module: open the delivery scheduler for this invoice (key D; the page handles the key) */
@@ -33,6 +40,7 @@ export function SaleSuccessModal({
   lastSaleId,
   onDismiss,
   onPrintReceipt,
+  onPreviewInvoice,
   printingReceipt,
   shopName = 'skyERPOS',
   onScheduleDelivery,
@@ -40,6 +48,7 @@ export function SaleSuccessModal({
   const terms = useTerminology()
   const { currency: currencyCode } = useCurrency()
   const whatsappOn = useFeatureFlag('whatsapp')
+  const printReceiptOn = useFeatureFlag('pos_print_receipt')
   const messaging = useMessagingAvailability()
 
   useEscapeKey(!!lastSale, onDismiss, onDismiss)
@@ -94,8 +103,23 @@ export function SaleSuccessModal({
           )}
         </div>
 
+        {lastSale.warranties && lastSale.warranties.length > 0 && (
+          <div className="rounded-2xl p-3 mb-4 bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/60 text-left space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-violet-700 dark:text-violet-300">
+              <ShieldCheck size={14} />
+              Digital Warranty Card{lastSale.warranties.length > 1 ? 's' : ''}
+            </div>
+            {lastSale.warranties.map((w) => (
+              <div key={w.warrantyCode} className="text-[11px] text-violet-900 dark:text-violet-200 flex items-center justify-between gap-2">
+                <span className="font-mono font-semibold">{w.warrantyCode}{w.serialNumber ? ` · SN: ${w.serialNumber}` : ''}</span>
+                <span className="text-violet-600 dark:text-violet-400">Exp {w.endDate}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="space-y-2.5">
-          {lastSaleId && (
+          {lastSaleId && printReceiptOn && (
             <button
               onClick={() => onPrintReceipt(lastSaleId)}
               disabled={printingReceipt}
@@ -103,6 +127,17 @@ export function SaleSuccessModal({
             >
               <Printer size={18} className="text-gray-600 dark:text-gray-300" />
               {printingReceipt ? 'Printing...' : 'Print Bill Receipt'}
+            </button>
+          )}
+
+          {lastSaleId && onPreviewInvoice && (
+            <button
+              type="button"
+              onClick={() => onPreviewInvoice(lastSaleId)}
+              className="w-full py-3 border-2 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 bg-blue-50/60 dark:bg-blue-950/30 rounded-xl font-semibold hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors flex items-center justify-center gap-2 active:scale-[0.98]"
+            >
+              <Eye size={18} />
+              View Invoice
             </button>
           )}
 
@@ -125,7 +160,13 @@ export function SaleSuccessModal({
           )}
           {/* WhatsApp chat of the customer with the bill PDF link, and the PDF itself */}
           {lastSaleId && (
-            <BillShareButtons saleId={lastSaleId} shopName={shopName} phone={lastSale.customerPhone} showWhatsApp={whatsappOn} />
+            <BillShareButtons
+              saleId={lastSaleId}
+              shopName={shopName}
+              phone={lastSale.customerPhone}
+              showWhatsApp={whatsappOn}
+              warranties={lastSale.warranties}
+            />
           )}
 
           <button

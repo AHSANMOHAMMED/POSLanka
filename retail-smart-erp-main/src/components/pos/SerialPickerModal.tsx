@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { X, Hash, Loader2, Check } from 'lucide-react'
 import type { Item } from './types'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
+import { useCompany } from '@/components/providers/CompanyContextProvider'
 
 interface SerialNumber {
   id: string
@@ -21,6 +22,8 @@ interface SerialPickerModalProps {
 }
 
 export function SerialPickerModal({ isOpen, item, warehouseId, quantity, onClose, onConfirm }: SerialPickerModalProps) {
+  const company = useCompany()
+  const isRideOn = company?.businessType === 'RIDE_ON_VEHICLES_AND_REPAIRS'
   const [serials, setSerials] = useState<SerialNumber[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
@@ -39,12 +42,21 @@ export function SerialPickerModal({ isOpen, item, warehouseId, quantity, onClose
     if (!item) return
     setLoading(true)
     try {
-      const params = new URLSearchParams({ status: 'available', all: 'true' })
-      if (warehouseId) params.set('warehouseId', warehouseId)
-      const res = await fetch(`/api/items/${item.id}/serial-numbers?${params}`)
-      if (!res.ok) throw new Error('Failed to load serial numbers')
-      const data = await res.json()
-      setSerials(Array.isArray(data) ? data : data.data || [])
+      if (isRideOn) {
+        const params = new URLSearchParams({ productId: item.id, status: 'IN_STOCK' })
+        if (warehouseId) params.set('branchId', warehouseId)
+        const res = await fetch(`/api/ride-on/serials?${params}`)
+        if (!res.ok) throw new Error('Failed to load serial numbers')
+        const data = await res.json()
+        setSerials(Array.isArray(data) ? data : data.data || [])
+      } else {
+        const params = new URLSearchParams({ status: 'available', all: 'true' })
+        if (warehouseId) params.set('warehouseId', warehouseId)
+        const res = await fetch(`/api/items/${item.id}/serial-numbers?${params}`)
+        if (!res.ok) throw new Error('Failed to load serial numbers')
+        const data = await res.json()
+        setSerials(Array.isArray(data) ? data : data.data || [])
+      }
     } catch {
       setError('Failed to load serial numbers')
       setSerials([])

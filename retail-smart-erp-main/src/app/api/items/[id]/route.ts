@@ -112,7 +112,7 @@ export async function PUT(
       name, itemCode, sku, barcode, categoryId, costPrice, sellingPrice, unit, isActive, trackStock, trackBatches, trackSerialNumbers, expectedUpdatedAt, expectedVersion,
       // Auto parts fields
       oemPartNumber, alternatePartNumbers, brand, condition, binLocation,
-      supplierId, supplierPartNumber, leadTimeDays, weight, dimensions, warrantyMonths, imageUrl, supersededBy,
+      supplierId, supplierPartNumber, leadTimeDays, weight, dimensions, warrantyMonths, specs, imageUrl, supersededBy,
       // Restaurant fields
       preparationTime, allergens, calories, isVegetarian, isVegan, isGlutenFree, spiceLevel, availableFrom, availableTo,
       // Supermarket fields
@@ -234,6 +234,7 @@ export async function PUT(
             weight: weight ? String(weight) : null,
             dimensions: dimensions || null,
             warrantyMonths: warrantyMonths || null,
+            specs: specs !== undefined ? (specs || null) : undefined,
             imageUrl: imageUrl || null,
             supersededBy: supersededBy || null,
             // Restaurant fields

@@ -457,6 +457,12 @@ export default function POSPage() {
     customerPhone?: string | null
     paidAmount?: number | null
     changeAmount?: number | null
+    warranties?: Array<{
+      warrantyCode: string
+      serialNumber?: string | null
+      endDate: string
+      warrantyType: string
+    }>
   } | null>(null)
   const [lastSaleId, setLastSaleId] = useState<string | null>(null)
   const [showRecentSalesModal, setShowRecentSalesModal] = useState(false)
@@ -963,8 +969,12 @@ export default function POSPage() {
    * the quantity so stock goes down by the weight, at a per-unit price that reproduces the label
    * amount to the cent (any sub-cent remainder becomes a tiny line discount).
    */
-  function toSaleLine<T extends CartItem>(c: T): T & { discount?: number } {
-    if (!c.isWeighable || !c.weight || !(c.weight > 0) || c.quantity !== 1) return c
+  function toSaleLine<T extends CartItem>(c: T): T & { discount?: number; rideOnSerialIds?: string[] } {
+    const mapRideOn = <X extends CartItem>(line: X): X & { rideOnSerialIds?: string[] } =>
+      company?.businessType === 'RIDE_ON_VEHICLES_AND_REPAIRS' && line.serialNumberIds?.length
+        ? { ...line, serialNumberIds: undefined, rideOnSerialIds: line.serialNumberIds }
+        : line
+    if (!c.isWeighable || !c.weight || !(c.weight > 0) || c.quantity !== 1) return mapRideOn(c)
     const qty = Math.round(c.weight * 1000) / 1000
     const manualDiscount = roundCurrency(c.discount || 0)
     const grossTotal = roundCurrency(c.total + manualDiscount)
@@ -3463,7 +3473,9 @@ export default function POSPage() {
     }
     offlineReceiptsRef.current.set(sale.id, sale)
     setLastSaleId(sale.id)
-    void printReceiptForSale(sale.id)
+    if (featureFlags.pos_print_receipt && featureFlags.pos_auto_print_receipt) {
+      void printReceiptForSale(sale.id)
+    }
   }
 
   async function completeSale(fastOptions?: { paymentMethod?: string; amountPaid?: number }) {
@@ -3760,11 +3772,12 @@ export default function POSPage() {
           customerPhone: selectedCustomer?.phone || null,
           paidAmount: finalPaid > 0 ? finalPaid : null,
           changeAmount: finalChange > 0 ? finalChange : null,
+          warranties: Array.isArray(sale.warranties) ? sale.warranties : undefined,
         })
         setLastSaleId(sale.id)
 
-        // Asynchronously print or trigger receipt without delaying the UI (< 5s)
-        if (sale.id) {
+        // Asynchronously print or trigger receipt without delaying the UI (< 5ms)
+        if (sale.id && featureFlags.pos_print_receipt && featureFlags.pos_auto_print_receipt) {
           void printReceiptForSale(sale.id)
         }
 
@@ -4313,6 +4326,7 @@ export default function POSPage() {
         lastSaleId={lastSaleId}
         onDismiss={() => { setLastSale(null); setLastSaleId(null) }}
         onPrintReceipt={printReceiptForSale}
+        onPreviewInvoice={(saleId) => window.open(`/c/${params.slug}/sales/${saleId}`, '_blank', 'noopener,noreferrer')}
         printingReceipt={printingReceipt}
         shopName={company?.tenantName || 'skyERPOS'}
         onScheduleDelivery={lastSale && canScheduleDelivery(lastSale) ? () => scheduleDelivery(lastSale.invoiceNo) : undefined}

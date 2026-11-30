@@ -28,6 +28,7 @@ export const SEGMENT_TYPES = [
   'office',
   'auto_service',
   'dealership',
+  'RIDE_ON_VEHICLES_AND_REPAIRS',
 ] as const
 export type SegmentType = (typeof SEGMENT_TYPES)[number]
 
@@ -40,7 +41,7 @@ export const DEFAULT_MALL_SEGMENTS: readonly SegmentType[] = ['supermarket', 're
  */
 const PRIMARY_ORDER: readonly string[] = [
   'supermarket', 'retail', 'textile', 'electronics', 'hardware', 'pharmacy',
-  'restaurant', 'print_studio', 'office', 'auto_service', 'dealership',
+  'restaurant', 'print_studio', 'office', 'auto_service', 'dealership', 'RIDE_ON_VEHICLES_AND_REPAIRS',
 ]
 
 export type BusinessScope =

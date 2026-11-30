@@ -66,6 +66,15 @@ export const createItemSchema = z.object({
 
   // Additional
   warrantyMonths: z.coerce.number().int().min(0).optional(),
+  specs: z.object({
+    voltage: z.string().max(40).optional(),
+    motorSpec: z.string().max(100).optional(),
+    batteryType: z.string().max(80).optional(),
+    color: z.string().max(50).optional(),
+    isSparePart: z.boolean().optional(),
+    warrantyMonths: z.coerce.number().int().min(0).optional(),
+    warrantyType: z.enum(['SERVICE_ONLY', 'MOTOR_AND_BATTERY', 'FULL_REPLACEMENT']).optional(),
+  }).optional().nullable(),
   imageUrl: z.string().max(2000).optional(),
   supersededBy: optionalUuid,
 

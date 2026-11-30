@@ -21,13 +21,14 @@ async function loadShare(saleId: string): Promise<ShareInfo> {
   return body as ShareInfo
 }
 
-export function BillShareButtons({ saleId, shopName, phone, showWhatsApp = true, compact }: {
+export function BillShareButtons({ saleId, shopName, phone, showWhatsApp = true, compact, warranties }: {
   saleId: string
   shopName?: string
   /** Phone known on this screen (used when the customer record has none). */
   phone?: string | null
   showWhatsApp?: boolean
   compact?: boolean
+  warranties?: Array<{ warrantyCode: string; serialNumber?: string | null; endDate: string; warrantyType: string }>
 }) {
   const { currency } = useCurrency()
   const [busy, setBusy] = useState<'wa' | 'pdf' | null>(null)
@@ -46,6 +47,9 @@ export function BillShareButtons({ saleId, shopName, phone, showWhatsApp = true,
         `${s.isReturn ? 'Credit note' : 'Bill'}: *${s.invoiceNo}*`,
         s.customerName ? `Customer: ${s.customerName}` : null,
         `Total: *${currency} ${total}*`,
+        warranties && warranties.length > 0
+          ? ['', '🛡️ *Digital Warranty Card*', ...warranties.map((w) => `• ${w.warrantyCode}${w.serialNumber ? ` (SN: ${w.serialNumber})` : ''} — ${w.warrantyType.replace(/_/g, ' ')} valid until ${w.endDate}`)].join('\n')
+          : null,
         '',
         `📄 View your bill:`,
         s.pageUrl,
