@@ -102,9 +102,18 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', tbl);
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation_%s ON %I', tbl, tbl);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation_policy ON %I', tbl);
     EXECUTE format(
-      'CREATE POLICY tenant_isolation_%s ON %I FOR ALL USING (tenant_id = current_setting(''app.tenant_id'', true)::uuid) WITH CHECK (tenant_id = current_setting(''app.tenant_id'', true)::uuid)',
-      tbl, tbl
+      'CREATE POLICY tenant_isolation_policy ON %I FOR ALL TO public USING (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
+      tbl
     );
+    EXECUTE format('DROP POLICY IF EXISTS platform_login_access ON %I', tbl);
+    EXECUTE format(
+      'CREATE POLICY platform_login_access ON %I FOR ALL TO public USING (current_user <> ''app_user'' AND COALESCE(current_setting(''app.rls_strict'', true), '''') <> ''on'') WITH CHECK (current_user <> ''app_user'' AND COALESCE(current_setting(''app.rls_strict'', true), '''') <> ''on'')',
+      tbl
+    );
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO app_user', tbl);
+    END IF;
   END LOOP;
 END $$;
